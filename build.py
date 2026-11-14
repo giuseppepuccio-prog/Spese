@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives import hashes
 
 from spese.pipeline import costruisci
 from spese import risparmio as mod_risparmio
+from spese import cedolini as mod_cedolini
 
 RADICE = os.path.dirname(os.path.abspath(__file__))
 # tutte le sottocartelle vengono lette: gli Excel come estratti carta,
@@ -108,6 +109,27 @@ def aggiorna_versione_sito() -> None:
         print(f"  versione sito       : {versione}")
 
 
+def aggiungi_stipendio(dati: dict, base: str) -> None:
+    """Pagina 'Stipendio' dai cedolini: nell'app (cifrata) e in chiaro sul PC.
+
+    Un problema con i cedolini non deve impedire di aggiornare le spese.
+    """
+    try:
+        analisi = mod_cedolini.analizza(base)
+        if not analisi:
+            print("  cedolini            : nessuno trovato")
+            return
+        pagina = mod_cedolini.pagina(analisi, dati["generato_il"])
+        dati["stipendio_html"] = pagina
+        locale = mod_cedolini.scrivi_pagina_locale(pagina, base)
+        print(f"  cedolini            : {len(analisi['righe'])} letti, "
+              f"{len(analisi['mancanti'])} mesi mancanti, {len(analisi['avvisi'])} avvisi")
+        if locale:
+            print(f"      pagina sul PC   : {locale}")
+    except Exception as ex:
+        print(f"  cedolini            : ERRORE, pagina non aggiornata ({ex})")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--password", help="password di cifratura del sito")
@@ -125,6 +147,7 @@ def main() -> int:
     dati["risparmio"] = mod_risparmio.analizza(dati["transazioni"],
                                                dati["statistiche"])
     dati["generato_il"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    aggiungi_stipendio(dati, args.dati)
 
     d = dati["diagnostica"]
     s = dati["statistiche"]

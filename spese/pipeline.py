@@ -25,7 +25,9 @@ def trova_estratti(radice: str) -> list[str]:
     app = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     trovati = []
     for cartella, sub, file in os.walk(radice):
+        # i cedolini sono PDF ma non estratti conto: verrebbero letti come Fineco
         sub[:] = [s for s in sub if not s.startswith(".")
+                  and "cedolin" not in s.lower()
                   and os.path.abspath(os.path.join(cartella, s)) != app]
         for nome in sorted(file):
             if nome.startswith(("~$", ".")):

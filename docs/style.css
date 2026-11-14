@@ -213,7 +213,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- barra di navigazione ---------- */
 .barra { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(7, 1fr);
+  display: grid; grid-template-columns: repeat(8, 1fr);
   background: var(--superficie); border-top: 1px solid var(--bordo);
   padding-bottom: env(safe-area-inset-bottom); }
 .barra button { background: none; border: 0; color: var(--muto);

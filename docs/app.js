@@ -2091,8 +2091,19 @@ $('#cerca').addEventListener('input', disegnaMovimenti);
 const TITOLI = {
   panoramica: 'Panoramica', categorie: 'Categorie', viaggi: 'Viaggi',
   rivedere: 'Da rivedere', ristoranti: 'Ristoranti e bar',
-  risparmio: 'Risparmio', movimenti: 'Movimenti',
+  risparmio: 'Risparmio', stipendio: 'Stipendio', movimenti: 'Movimenti',
 };
+
+/* La pagina dello stipendio arriva gia' pronta da build.py (la stessa che
+   finisce in chiaro nella cartella dei cedolini): qui basta inserirla. */
+function disegnaStipendio() {
+  const box = $('#contenuto-stipendio');
+  if (box.dataset.pronto) return;
+  box.innerHTML = DATI.stipendio_html
+    || '<div class="scheda"><p class="muted">Nessun cedolino nei dati. Metti i PDF in '
+     + '<code>03. Cedolini SACE</code> e rilancia <code>aggiorna.bat</code>.</p></div>';
+  box.dataset.pronto = '1';
+}
 
 function vai(pagina) {
   PAGINA = pagina;
@@ -2100,7 +2111,8 @@ function vai(pagina) {
   $$('.barra button').forEach((b) => b.classList.toggle('attivo', b.dataset.pagina === pagina));
   $('#titolo-sezione').textContent = TITOLI[pagina];
   // il periodo vale ovunque; il tipo di spesa non ha senso dove non si applica
-  $('#filtri').hidden = false;
+  // lo stipendio ha i suoi periodi (tutti i cedolini): i filtri non si applicano
+  $('#filtri').hidden = pagina === 'stipendio';
   $('#filtro-macro').hidden = ['rivedere', 'risparmio'].includes(pagina);
   $('#filtri-custom').hidden = $('#periodo').value !== 'custom';
   nascondiTip();
@@ -2126,6 +2138,7 @@ function disegna() {
   if (PAGINA === 'rivedere') disegnaRivedere();
   if (PAGINA === 'ristoranti') disegnaRistoranti();
   if (PAGINA === 'risparmio') disegnaRisparmio();
+  if (PAGINA === 'stipendio') disegnaStipendio();
   if (PAGINA === 'movimenti') disegnaMovimenti();
 }
 

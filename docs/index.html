@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f9f9f7">
 <title>Le mie spese</title>
-<link rel="stylesheet" href="style.css?v=4e2bf324">
+<link rel="stylesheet" href="style.css?v=b2dbb5bc">
 <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -204,6 +204,11 @@
     <div class="scheda avviso" id="risto-leve"></div>
   </section>
 
+  <!-- ---------- STIPENDIO ---------- -->
+  <section class="pagina" id="pag-stipendio" hidden>
+    <div id="contenuto-stipendio"></div>
+  </section>
+
   <!-- ---------- MOVIMENTI ---------- -->
   <section class="pagina" id="pag-movimenti" hidden>
     <input type="search" id="cerca" placeholder="Cerca un esercente…" class="ricerca">
@@ -217,12 +222,13 @@
     <button data-pagina="rivedere"><span>!</span>Rivedi<em id="pallino" hidden></em></button>
     <button data-pagina="ristoranti"><span>✻</span>Ristoranti</button>
     <button data-pagina="risparmio"><span>◆</span>Risparmio</button>
+    <button data-pagina="stipendio"><span>€</span>Stipendio</button>
     <button data-pagina="movimenti"><span>≡</span>Movimenti</button>
   </nav>
 </main>
 
 <div id="tooltip" class="tooltip" hidden></div>
 
-<script src="app.js?v=4e2bf324"></script>
+<script src="app.js?v=b2dbb5bc"></script>
 </body>
 </html>

@@ -75,6 +75,23 @@ darebbe un numero senza significato. Le regole stanno in `spese/portali.py`.
 riportano l'orario della transazione, quindi pranzo e cena sono
 indistinguibili. La scelta la fai tu con un tocco, una volta sola.
 
+## Stipendio (cedolini)
+
+I PDF dei cedolini vanno in qualunque sottocartella di `03. Cedolini SACE`
+(vale ogni cartella con "cedolin" nel nome). Non conta come si chiamano i
+file né in che cartella stanno: il mese si legge dal cedolino, e un cedolino
+caricato due volte viene contato una volta sola.
+
+`aggiorna.bat` li legge tutti e produce la pagina **Stipendio**:
+- nell'app, sezione *Stipendio* (cifrata come il resto);
+- sul PC, in chiaro: `03. Cedolini SACE\Analisi stipendio SACE.html`.
+
+Ogni cedolino viene verificato: la somma delle voci deve dare i totali
+stampati. Se non torna, o se un PDF non si legge, lo trovi fra gli *Avvisi
+di lettura* in fondo alla pagina. I mesi mancanti vengono stimati dai
+progressivi del cedolino successivo. I gruppi di voci e la tabella
+dell'inflazione ISTAT stanno in `spese/cedolini.py`.
+
 ## Aggiornamento automatico
 
 Doppio clic su **`sorveglia.bat`**: chiede la password una volta, poi resta in
