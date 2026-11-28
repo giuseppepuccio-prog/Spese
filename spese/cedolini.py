@@ -26,11 +26,16 @@ NOME_PAGINA = 'Analisi stipendio SACE.html'
 
 # ---- gruppi di voci (codici Zucchetti) -------------------------------------
 G_COMP = {
-    '000014': 'fisso', 'D51024': 'fisso', 'Z00225': 'fisso', 'Z01301': 'fisso',
+    '000014': 'fisso', 'Z00225': 'fisso', 'Z01301': 'fisso',
+    # festività cadute di domenica: 1/22 del mensile per ciascuna, non è fisso
+    'D51024': 'festivita',
     '003511': 'mensilita_agg', 'Z50000': 'mensilita_agg', 'Z50022': 'mensilita_agg',
     '000308': 'mbo', '000875': 'contributo_mutuo', 'F00880': 'rimborso_730',
+    # premi variabili dell'epoca da quadro (2022): "BONUS 2021" e "Premio PAVAP"
+    '003449': 'mbo', '002405': 'mbo',
     '002302': 'trasferte', '002303': 'trasferte', '002305': 'trasferte',
     '004912': 'rimborsi_spese', '000412': 'rimborsi_spese', '000430': 'rimborsi_spese',
+    '004911': 'rimborsi_spese',   # rimborso spese asilo nido (welfare)
 }
 G_TRATT = {
     'Z00000': 'inps', 'Z00010': 'inps',
@@ -44,7 +49,7 @@ G_FIG = {'006844': 'tfr_fondo', '003501': 'polizza_sanitaria', '002252': 'ticket
          '002253': 'ticket', '004556': 'polizza_extra', '002010': 'fringe_auto'}
 
 # Inflazione media annua ISTAT (NIC). Aggiungi qui gli anni nuovi quando escono.
-INFLAZIONE = {2023: 5.7, 2024: 1.0, 2025: 1.5}
+INFLAZIONE = {2022: 8.1, 2023: 5.7, 2024: 1.0, 2025: 1.5}
 
 # Limiti fiscali usati nei testi (art. 51 e art. 10 TUIR)
 ESENZIONE_SANITARIA = 3615.20
@@ -120,6 +125,15 @@ def leggi_cedolino(percorso):
             m = re.search(r'\n([\d.]+,\d{5}) ([\d.]+,\d{5})\n', testo)
             if m:
                 c['paga_base'], c['ad_pers'] = _num(m.group(1)), _num(m.group(2))
+            else:
+                # layout da quadro (fino a giu 2022): tre elementi della retribuzione
+                # sulla stessa riga, senza ad personam
+                m = re.search(r'\n([\d.]+,\d{5}) ([\d.]+,\d{5}) ([\d.]+,\d{5})\n', testo)
+                if m:
+                    c['paga_base'], c['ad_pers'] = sum(map(_num, m.groups())), 0.0
+            m = re.search(r'^(Dirigente|Quadro[^\n]*)', testo, re.M)
+            if m:
+                c['qualifica'] = 'Dirigente' if m.group(1).startswith('Dirigente') else m.group(1).strip()
             for k, rx in [('tot_comp', r'TOTALE COMPETENZE ([\d.,]+)'),
                           ('tot_tratt', r'TOTALE TRATTENUTE ([\d.,]+)'),
                           ('netto', r'(-?[\d.]+,\d\d)€')]:
@@ -168,6 +182,7 @@ def _riassumi(c):
     r.update(anno=c['anno'], mese=c['mese'], tipo=tipo, netto=c.get('netto', 0),
              lordo=c.get('tot_comp', 0), tratt=c.get('tot_tratt', 0),
              paga_base=c.get('paga_base', 0), ad_pers=c.get('ad_pers', 0),
+             qualifica=c.get('qualifica', ''),
              prog=c.get('prog'), file=os.path.basename(c['file']))
     for v in c['voci']:
         k = v['code']
@@ -181,7 +196,7 @@ def _riassumi(c):
                 r['t_' + g] += v['tratt']
         if v['fig'] and k in G_FIG:
             r['f_' + G_FIG[k]] += v['fig']
-        if k == '000308':
+        if G_COMP.get(k) == 'mbo' and v['comp']:
             r['mbo_desc'] = v['desc']
         if k == '006990':
             r['prev_progr'] = v['fig'] or 0
@@ -302,7 +317,7 @@ def analizza(base):
     for r in mensili:
         chiave = (r['paga_base'], r['ad_pers'])
         if not periodi or periodi[-1]['chiave'] != chiave:
-            periodi.append({'chiave': chiave, 'da': r, 'a': r})
+            periodi.append({'chiave': chiave, 'da': r, 'a': r, 'qualifica': r['qualifica']})
         periodi[-1]['a'] = r
 
     mancanti = _mancanti(righe)
@@ -408,7 +423,8 @@ def _cifra(v):
 
 
 VOCI_ANNO = [
-    ('Fisso (paga base + ad personam)', 'c_fisso', ''), ('13ª e 14ª', 'c_mensilita_agg', ''),
+    ('Fisso (paga base + ad personam)', 'c_fisso', ''),
+    ('Festività cadute di domenica', 'c_festivita', ''), ('13ª e 14ª', 'c_mensilita_agg', ''),
     ('MBO (premio anno prec.)', 'c_mbo', ''), ('Contributo interessi mutuo', 'c_contributo_mutuo', ''),
     ('Trasferte (rimborsi)', 'c_trasferte', ''), ('Altri rimborsi spese', 'c_rimborsi_spese', ''),
     ('Rimborso 730', 'c_rimborso_730', ''), ('Altre competenze', 'c_altro', ''),
@@ -418,7 +434,7 @@ VOCI_ANNO = [
     ('Altre trattenute', 't_altro', 'sub'),
     ('<b>Totale trattenute</b>', 'tratt', 'tot'), ('<b>NETTO</b>', 'netto', 'tot net'),
 ]
-COLONNE_MESE = [('Fisso', 'c_fisso'), ('13/14ª', 'c_mensilita_agg'), ('MBO', 'c_mbo'),
+COLONNE_MESE = [('Fisso', 'c_fisso'), ('Fest. dom.', 'c_festivita'), ('13/14ª', 'c_mensilita_agg'), ('MBO', 'c_mbo'),
                 ('Mutuo', 'c_contributo_mutuo'), ('Rimb./730', None), ('INPS', 't_inps'),
                 ('IRPEF', 't_irpef'), ('Addiz.', 't_addizionali'), ('Auto', 't_auto'),
                 ('Netto', 'netto'), ('Netto ord.', 'netto_pulito'), ('Imp. IRPEF', 'imp_irpef'),
@@ -500,16 +516,26 @@ def _perche(a):
 
     # 1. fisso
     p = periodi
-    pb = sorted({x['chiave'][0] for x in p})
-    storia = ' → '.join(f"{e(x['chiave'][1], 2)} € ({x['da']['lbl']})" for x in p)
+    # la struttura paga base + ad personam esiste solo da dirigente
+    dirig = [x for x in p if x['qualifica'] == 'Dirigente'] or p
+    pb = sorted({x['chiave'][0] for x in dirig})
+    storia = ' → '.join(f"{e(x['chiave'][1], 2)} € ({x['da']['lbl']})" for x in dirig)
+    promo = ''
+    prima = [x for x in p if x['qualifica'] and x['qualifica'] != 'Dirigente']
+    if prima and dirig is not p:
+        a0, a1 = prima[-1], dirig[0]
+        l0, l1 = sum(a0['chiave']), sum(a1['chiave'])
+        promo = (f"Fino a {a0['a']['lbl']} eri {html.escape(a0['qualifica'])}, con un lordo mensile di {e(l0, 2)} € "
+                 f"(RAL {e(l0 * 14 / 1000)}k); da {a1['da']['lbl']} sei dirigente a {e(l1, 2)} € "
+                 f"(<span class=\"pos\">+{pct(100 * (l1 / l0 - 1))}</span>). Da allora ")
     durate = [(x, (x['a']['anno'] - x['da']['anno']) * 12 + x['a']['mese'] - x['da']['mese'] + 1) for x in p]
     piu_lungo = max(durate, key=lambda d: d[1])
     infl = [INFLAZIONE[y] for y in range(piu_lungo[0]['da']['anno'] + 1, piu_lungo[0]['a']['anno'] + 1) if y in INFLAZIONE]
     testo_infl = (f" Negli anni pieni di quel periodo l'inflazione ISTAT è stata {', '.join(pct(i) for i in infl)}:"
                   " a stipendio fermo, il potere d'acquisto scende." if infl else '')
     punti.append(
-        f"<b>La parte fissa cambia di rado.</b> La paga base è {' / '.join(e(x, 2) for x in pb)} € e non si è mai mossa; "
-        f"gli aumenti sono arrivati solo dall'<i>ad personam</i>: {storia}. Il periodo più lungo senza aumenti è stato di "
+        f"<b>La parte fissa cambia di rado.</b> {promo}{'l' if promo else 'L'}a paga base è {' / '.join(e(x, 2) for x in pb)} € "
+        f"e non si è mai mossa; gli aumenti sono arrivati solo dall'<i>ad personam</i>: {storia}. Il periodo più lungo senza aumenti è stato di "
         f"<b>{piu_lungo[1]} mesi</b> ({piu_lungo[0]['da']['lbl']} – {piu_lungo[0]['a']['lbl']}), con un lordo mensile fermo a "
         f"{e(sum(piu_lungo[0]['chiave']), 2)} €.{testo_infl}")
 
@@ -611,6 +637,7 @@ def pagina(a, generato_il):
               (f"{e(om[anni[-1]])} €", str(anni[-1]))
     struttura = ''.join(
         f"<tr><td class=\"l\">{x['da']['lbl']} – {x['a']['lbl'] if x is not p[-1] else 'oggi'}</td>"
+        f"<td class=\"l\">{html.escape(x['qualifica'] or '—')}</td>"
         f"<td class=\"n\">{e(x['chiave'][0], 2)}</td><td class=\"n\">{e(x['chiave'][1], 2)}</td>"
         f"<td class=\"n\">{e(sum(x['chiave']), 2)}</td><td class=\"n\">{e(sum(x['chiave']) * 14)}</td></tr>" for x in p)
     mancanti = ''.join(f"<li><b>{', '.join(m['nomi'])}</b>: {_nota_mancante(m)}</li>" for m in a['mancanti'])
@@ -628,7 +655,7 @@ Per aggiungerne altri mettili in una sottocartella di <i>03. Cedolini SACE</i> e
 <h2>Perché lo stipendio cresce poco</h2>
 <div class="card"><ol class="why">{_perche(a)}</ol></div>
 <h2>Struttura della retribuzione</h2>
-<div class="card scroll"><table><tr><th>Periodo</th><th class="n">Paga base</th><th class="n">Ad personam</th><th class="n">Lordo mensile</th><th class="n">× 14 = RAL</th></tr>{struttura}</table></div>
+<div class="card scroll"><table><tr><th>Periodo</th><th>Qualifica</th><th class="n">Paga base</th><th class="n">Ad personam</th><th class="n">Lordo mensile</th><th class="n">× 14 = RAL</th></tr>{struttura}</table></div>
 <h2>Anno per anno</h2>
 <div class="card scroll">{_tabella_anni(a)}<p class="note">* anno incompleto. Netto medio ordinario = mesi senza MBO, 13ª/14ª, rimborsi e 730.</p></div>
 <div class="card scroll">{_tabella_benefit(a)}</div>
