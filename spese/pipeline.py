@@ -1,6 +1,7 @@
 """Unisce Amex e Fineco, deduplica, categorizza e prepara i dati per il sito."""
 import json
 import os
+import re
 from collections import defaultdict
 
 from . import categorie, modello, parser_amex, parser_fineco, portali
@@ -17,7 +18,7 @@ def _carica_override(percorso: str) -> dict:
 def trova_estratti(radice: str) -> list[str]:
     """Elenca i file di estratto conto nella radice e nelle sue sottocartelle.
 
-    Cosi' basta creare una cartella nuova ("02. Amex gold", una carta futura)
+    Cosi' basta creare una cartella nuova ("02. Amex Gold", una carta futura)
     perche' venga letta, senza toccare il codice.
     """
     # l'app stessa vive dentro la cartella degli estratti: senza escluderla
@@ -41,11 +42,16 @@ def costruisci(radice_dati: str, file_override: str,
                file_regole: str = "") -> dict:
     regole_personali = _carica_override(file_regole) if file_regole else {}
     transazioni = []
-    letti_per_tipo = {"amex": 0, "fineco": 0}
+    letti_per_tipo = {"amex": 0, "fineco": 0, "fineco_excel": 0}
+    fineco_excel = []
 
     for percorso in trova_estratti(radice_dati):
         try:
             if percorso.lower().endswith((".xlsx", ".xls")):
+                if parser_fineco.e_excel_fineco(percorso):
+                    fineco_excel += parser_fineco.leggi_excel(percorso)
+                    letti_per_tipo["fineco_excel"] += 1
+                    continue
                 transazioni += parser_amex.leggi_file(percorso)
                 letti_per_tipo["amex"] += 1
             else:
@@ -54,6 +60,19 @@ def costruisci(radice_dati: str, file_override: str,
         except Exception as e:
             # un file illeggibile non deve fermare tutto il resto
             print(f"  ATTENZIONE: non riesco a leggere «{os.path.basename(percorso)}»: {e}")
+
+    # --- Fineco: l'export Excel solo dove non c'e' ancora l'estratto -----
+    # Le descrizioni dell'Excel non sono identiche a quelle del PDF, quindi
+    # la deduplica per id non basterebbe: si usa l'Excel solo dopo l'ultima
+    # data contabile coperta dai PDF. Quando arriva il PDF del trimestre,
+    # quei movimenti escono da soli e le correzioni fatte nell'app passano
+    # al movimento del PDF con stessa data e importo (vedi alias_excel).
+    copertura_pdf = max((t.data_registrazione for t in transazioni
+                         if t.fonte == "fineco"), default="")
+    excel_usati = [t for t in fineco_excel if t.data_registrazione > copertura_pdf]
+    excel_coperti = [t for t in fineco_excel if t.data_registrazione <= copertura_pdf]
+    transazioni += excel_usati
+    alias_excel = _alias_excel(excel_coperti, transazioni)
 
     # --- deduplica: gli estratti si sovrappongono fra loro ---------------
     uniche: dict[str, object] = {}
@@ -76,7 +95,7 @@ def costruisci(radice_dati: str, file_override: str,
     override = _carica_override(file_override)
     applicati = 0
     for t in tx:
-        o = override.get(t.id)
+        o = override.get(t.id) or override.get(alias_excel.get(t.id, ""))
         if not o:
             continue
         applicati += 1
@@ -100,9 +119,47 @@ def costruisci(radice_dati: str, file_override: str,
             "da_rivedere": sum(1 for t in tx if t.da_rivedere),
             "file_excel": letti_per_tipo["amex"],
             "file_pdf": letti_per_tipo["fineco"],
+            "fineco_excel": {
+                "file": letti_per_tipo["fineco_excel"],
+                "pdf_fino_al": copertura_pdf,
+                "usati": len(excel_usati),
+                "gia_negli_estratti": len(excel_coperti),
+                "dal": min((t.data_registrazione for t in excel_usati), default=""),
+                "al": max((t.data_registrazione for t in excel_usati), default=""),
+            },
             "conti": sorted({t.conto for t in tx if t.conto}),
         },
     }
+
+
+def _alias_excel(da_excel: list, altre: list) -> dict:
+    """id del movimento PDF -> id dello stesso movimento letto dall'Excel.
+
+    Si abbinano per data contabile, data operazione e importo (verificato su
+    4 trimestri: 581 movimenti su 581). Se due movimenti hanno gli stessi
+    valori (es. donazione e ritenuta BTP da 12,50 lo stesso giorno) decide
+    l'inizio della descrizione.
+    """
+    def inizio(t):
+        return re.sub(r"[^a-z0-9]", "", t.descrizione.lower())[:10]
+
+    def per_chiave(lista):
+        gruppi = defaultdict(list)
+        for t in lista:
+            gruppi[(t.data_registrazione, t.data, round(t.importo, 2))].append(t)
+        return gruppi
+    pdf = per_chiave(t for t in altre if t.fonte == "fineco"
+                     and not t.file_origine.lower().endswith((".xlsx", ".xls")))
+    alias = {}
+    for chiave, da_xl in per_chiave(da_excel).items():
+        liberi = list(pdf.get(chiave, []))
+        for t in da_xl:
+            if not liberi:
+                break
+            p = next((c for c in liberi if inizio(c) == inizio(t)), liberi[0])
+            liberi.remove(p)
+            alias[p.id] = t.id
+    return alias
 
 
 def _statistiche(tx: list, viaggi: list) -> dict:

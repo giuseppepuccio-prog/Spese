@@ -24,6 +24,8 @@ from cryptography.hazmat.primitives import hashes
 from spese.pipeline import costruisci
 from spese import risparmio as mod_risparmio
 from spese import cedolini as mod_cedolini
+from spese import config as mod_config
+from spese import previdenza as mod_previdenza
 
 RADICE = os.path.dirname(os.path.abspath(__file__))
 # tutte le sottocartelle vengono lette: gli Excel come estratti carta,
@@ -119,7 +121,20 @@ def aggiungi_stipendio(dati: dict, base: str) -> None:
         if not analisi:
             print("  cedolini            : nessuno trovato")
             return
-        pagina = mod_cedolini.pagina(analisi, dati["generato_il"])
+        prev_html = ""
+        try:
+            prev = mod_previdenza.analizza(base, analisi["righe"],
+                                           mod_config.DATI.get("previdenza"))
+            if prev:
+                prev_html = mod_previdenza.sezione(prev)
+                c = prev["controllo"]
+                print(f"  previdenza          : {len(prev['vers'])} versamenti, "
+                      f"{c['ok']} mesi tornano coi cedolini, {len(c['diversi'])} diversi")
+            else:
+                print("  previdenza          : nessun export Previp trovato")
+        except Exception as ex:   # il fondo non deve fermare la pagina stipendio
+            print(f"  previdenza          : ERRORE, sezione saltata ({ex})")
+        pagina = mod_cedolini.pagina(analisi, dati["generato_il"], prev_html)
         dati["stipendio_html"] = pagina
         locale = mod_cedolini.scrivi_pagina_locale(pagina, base)
         print(f"  cedolini            : {len(analisi['righe'])} letti, "
@@ -153,6 +168,10 @@ def main() -> int:
     s = dati["statistiche"]
     print(f"  file letti          : {d['file_excel']} Excel, {d['file_pdf']} PDF")
     print(f"  movimenti letti     : {d['letti']}")
+    fx = d.get("fineco_excel") or {}
+    if fx.get("file"):
+        print(f"  Fineco da Excel     : {fx['usati']} movimenti dal {fx['dal']} al {fx['al']} "
+              f"(PDF fino al {fx['pdf_fino_al']}, {fx['gia_negli_estratti']} già negli estratti)")
     print(f"  duplicati scartati  : {d['duplicati_scartati']}")
     print(f"  movimenti unici     : {d['univoci']}")
     print(f"  da rivedere         : {d['da_rivedere']}")

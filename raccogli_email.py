@@ -26,7 +26,7 @@ RADICE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(RADICE, "data", "email_config.json")
 REGISTRO = os.path.join(RADICE, "data", "email_elaborate.json")
 BASE_DATI = r"C:\Users\giuse\OneDrive\Documenti\07. Spese Personali"
-CARTELLA_AMEX = os.path.join(BASE_DATI, "00. Amex")
+CARTELLA_AMEX = os.path.join(BASE_DATI, "00. Amex Platino")
 CARTELLA_FINECO = os.path.join(BASE_DATI, "01. Fineco")
 
 MODELLO_CONFIG = {

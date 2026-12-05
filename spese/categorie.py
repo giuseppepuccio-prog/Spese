@@ -139,7 +139,7 @@ REGOLE_CATEGORIA: list[tuple[str, str]] = [
 MERCHANT_NOTI = {
     # prima di tutto il resto: "CLAUDE" o "MANUS" non devono finire altrove
     "AI":              ("ANTHROPIC", "CLAUDE", "OPENAI", "CHATGPT", "MANUS"),
-    "Ristoranti e bar": ("IL FARO 2.0", "SINGITA", "COL D'ORCIA",
+    "Ristoranti e bar": ("ROWING CLUB", "IL FARO 2.0", "SINGITA", "COL D'ORCIA",
                          "DE SLOOTHAAK", "HUISBROUWERIJ", "ALP LAGHET",
                          "RICCIARDI", "BEANY GREEN", "COMPTOIR", "ZACCAGNINO",
                          "DEROMA FARINE", "LA MENAGERE", "HAMASEI", "IL CHIANTI",
@@ -156,7 +156,9 @@ MERCHANT_NOTI = {
     "Spesa alimentare": ("MEGLIO FRESCO", "CALLMEWINE", "CO-OP", "MARKET DI SEBASTIANI",
                          "MEGA MALL", "CANTINE", "ENOTECA",
                          "MORRISONS", "WAITROSE", "MARKS & SPENCER", "ALDI", "ASDA"),
-    "Trasporti":       ("DISCOVERCARS", "PARKING LUDOVISI", "AREA SERVIZIO",
+    # Amex classifica Trenitalia e le bollette TIM come "vendita servizi via
+    # internet": senza nominarli qui finirebbero in Abbonamenti digitali
+    "Trasporti":       ("TRENITALIA", "DISCOVERCARS", "PARKING LUDOVISI", "AREA SERVIZIO",
                         "JPMORGANMOB", "JP MORGAN MOBILITY", "GNV AURIGA",
                         "CARONTE TOU", "CAPITAL CARS", "EMV CARTE ITALIANE",
                         "EASYPARK", "TELEPASS"),
@@ -168,7 +170,7 @@ MERCHANT_NOTI = {
                              "IL SOLE 24", "REPUBBLICA"),
     "Alloggio":        ("PARADU TUSCAN", "SANDMAN", "MOXY", "ROSA ALPLINA",
                         "THE INN AT", "ARDGOUR"),
-    "Tempo libero":    ("PERFECTDRAFT", "EFTELING", "JUVENTUS", "TICKET SHOP",
+    "Tempo libero":    ("BOWLING", "PERFECTDRAFT", "EFTELING", "JUVENTUS", "TICKET SHOP",
                         "STADIO", "MUSEO",
                         "WARNER BROS", "WB STUDIO", "HISTORIC ENVIRONMENT",
                         "NATIONAL TRUST", "HOUSE OF SCOTLAND"),
@@ -177,7 +179,11 @@ MERCHANT_NOTI = {
                         "COTSWOLD OUTDOOR", "SOCKNESS", "PHONE CLINIC"),
     "Figli e istruzione": ("BIMBIEBIMBE", "BIMBI E BIMBE"),
     # allarme e vigilanza: spesa di casa a tutti gli effetti
-    "Casa e utenze":   ("VERISURE", "SICURITALIA", "IVRI", "ALLARME",
+    # la commercialista (730, IMU): bonifici allo studio
+    # visure Infocamere/Telemaco: servono all'attivita' di consulenza GTMA
+    "Consulenza GTMA": ("INFOCAMERE", "TELEMACO"),
+    "Commercialista":  ("STUDIO MARGARA", "MARCI E ASSOCIATI"),
+    "Casa e utenze":   ("VS_IT_ECOM_SOUTH", "TIM CARTA SERVIZI", "RICARICA FWA TIM", "APP187", "VERISURE", "SICURITALIA", "IVRI", "ALLARME",
                         "SERVIZIO ELETTRICO", "ENEL ENERGIA", "PLENITUDE",
                         "ACQUEDOTTO", "GAS NATURAL", "ESTRA", "AGSM"),
 }

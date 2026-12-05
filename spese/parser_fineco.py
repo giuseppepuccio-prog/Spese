@@ -120,7 +120,6 @@ def _pulisci_descrizione(testo: str) -> tuple[str, str, str]:
 def leggi_file(percorso: str) -> list[Transazione]:
     nome_file = os.path.basename(percorso)
     transazioni: list[Transazione] = []
-    conteggio: dict[str, int] = {}
 
     with pdfplumber.open(percorso) as pdf:
         for pagina in pdf.pages:
@@ -167,7 +166,12 @@ def leggi_file(percorso: str) -> list[Transazione]:
                     else:
                         corrente = None
 
-    # rifinitura: data reale della spesa, esercente, giroconti, id stabile
+    return _rifinisci(transazioni)
+
+
+def _rifinisci(transazioni: list[Transazione]) -> list[Transazione]:
+    """Data reale della spesa, esercente, giroconti, id stabile."""
+    conteggio: dict[str, int] = {}
     for t in transazioni:
         m = RE_DATA_OP.search(t.descrizione)
         if m:
@@ -184,6 +188,111 @@ def leggi_file(percorso: str) -> list[Transazione]:
         t.riferimento = f"{chiave}#{conteggio[chiave]}"
 
     return transazioni
+
+
+# ---------------------------------------------------------------------------
+# Export Excel dei movimenti (sito Fineco > Movimenti > Esporta)
+# ---------------------------------------------------------------------------
+# Serve a coprire i mesi per cui l'estratto trimestrale non c'e' ancora. Ha
+# gli stessi movimenti del PDF (verificato sul 3° trimestre 2026: 187 su 187
+# per data contabile e importo), ma le descrizioni sono in maiuscolo: le
+# portiamo nella forma del PDF ("Milano It") perche' le regole sul paese e
+# sulla citta' si basano su quella. La pipeline usa questi movimenti solo
+# dopo l'ultima data coperta dai PDF.
+
+# L'export spezza le descrizioni lunghe a larghezza fissa, inserendo spazi
+# anche a meta' parola ("Iban: IT85 U0100...", "PUCCIO GIUSEP PE"). Il testo
+# esatto non si ricostruisce, ma le due cose che decidono la categoria si:
+# l'IBAN (mutui, Satispay, conti propri) e i nomi di titolare e familiari.
+RE_IBAN_SPEZZATO = re.compile(r"(I\s?b\s?a\s?n:\s*)([A-Z]{2}[0-9]{2}(?:\s?[A-Z0-9]){11,30})", re.I)
+LUNGHEZZA_IBAN = {"IT": 27, "LU": 20, "DE": 22, "FR": 27, "ES": 24, "GB": 22, "IE": 22, "NL": 18, "BE": 16}
+
+
+def _ricomponi_iban(m) -> str:
+    compatto = re.sub(r"\s", "", m.group(2))
+    n = LUNGHEZZA_IBAN.get(compatto[:2].upper(), len(compatto))
+    if len(compatto) < n:
+        return m.group(0)
+    # i caratteri usati vanno contati sul testo originale, spazi compresi
+    usati, presi = 0, 0
+    for ch in m.group(2):
+        usati += 1
+        if not ch.isspace():
+            presi += 1
+            if presi == n:
+                break
+    return "Iban: " + compatto[:n] + " " + m.group(2)[usati:].lstrip()
+
+
+def _nomi_spezzati():
+    nomi = [config.TITOLARE] + list(config.FAMILIARI)
+    out = []
+    for nome in nomi:
+        for parte in {nome, *nome.split()}:
+            if len(parte) >= 4:
+                # "Giuseppe" -> G\s?i\s?u... : riconosce "Giusep Pe"
+                # anche lo spazio fra nome e cognome puo' sparire ("Giuseppepuccio")
+                pezzi = ["" if c == " " else re.escape(c) for c in parte]
+                rx = r"\b" + r"\s?".join(pezzi) + r"\b"
+                out.append((re.compile(rx, re.I), parte))
+    return sorted(out, key=lambda x: -len(x[1]))
+
+
+NOMI_SPEZZATI = _nomi_spezzati()
+
+
+def _ripara_excel(testo: str) -> str:
+    testo = RE_IBAN_SPEZZATO.sub(_ricomponi_iban, testo)
+    for rx, nome in NOMI_SPEZZATI:
+        testo = rx.sub(nome, testo)
+    return testo
+
+
+def e_excel_fineco(percorso: str) -> bool:
+    import openpyxl
+    try:
+        ws = openpyxl.load_workbook(percorso, read_only=True, data_only=True).active
+        primo = next(ws.iter_rows(max_row=1, values_only=True))[0]
+        return str(primo or "").startswith("Conto Corrente")
+    except Exception:
+        return False
+
+
+def leggi_excel(percorso: str) -> list[Transazione]:
+    import datetime as dt
+    import openpyxl
+    ws = openpyxl.load_workbook(percorso, data_only=True).active
+    nome_file = os.path.basename(percorso)
+    colonne, out = None, []
+    for r in ws.iter_rows(values_only=True):
+        if colonne is None:
+            if r and r[0] == "Data_Operazione":
+                colonne = {str(c): i for i, c in enumerate(r) if c}
+            continue
+        data = r[colonne["Data_Operazione"]]
+        if not isinstance(data, dt.datetime):
+            continue
+        # i movimenti non ancora contabilizzati possono cambiare: si aspetta
+        stato = r[colonne["Stato"]] if "Stato" in colonne else "Contabilizzato"
+        if stato and str(stato).strip().lower() != "contabilizzato":
+            continue
+        entrata, uscita = r[colonne["Entrate"]], r[colonne["Uscite"]]
+        importo = entrata if entrata not in (None, "") else uscita
+        if importo in (None, ""):
+            continue
+        testo = r[colonne["Descrizione_Completa"]] or r[colonne["Descrizione"]] or ""
+        testo = _ripara_excel(re.sub(r"\s+", " ", str(testo)).strip()).title()
+        out.append(Transazione(
+            data=data.date().isoformat(),
+            data_registrazione=data.date().isoformat(),
+            descrizione=testo,
+            importo=float(importo) if entrata not in (None, "") else -abs(float(importo)),
+            fonte="fineco",
+            conto="Fineco c/c",
+            file_origine=nome_file,
+        ))
+    out.sort(key=lambda t: t.data_registrazione)
+    return _rifinisci(out)
 
 
 def leggi_cartella(cartella: str) -> list[Transazione]:

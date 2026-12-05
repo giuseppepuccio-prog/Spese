@@ -20,8 +20,10 @@ INTESTAZIONI = ("data", "descrizione", "importo")
 # Righe che non sono spese ma il saldo della carta pagato dal conto Fineco.
 # "ADDEBITO IN C/C SALVO BUON FINE" e' la voce reale usata da Amex: senza
 # escluderla i 58.573 EUR di saldi pagati risulterebbero come entrate.
+# "GRAZIE" solo in coda ("... - GRAZIE"): da solo prendeva anche il locale
+# "Grazie a Dio e venerdi".
 RIGHE_PAGAMENTO = re.compile(
-    r"PAGAMENTO\s+RICEVUTO|GRAZIE|ADDEBITO\s+DIRETTO|PAGAMENTO\s+EFFETTUATO|"
+    r"PAGAMENTO\s+RICEVUTO|-\s*GRAZIE\s*$|ADDEBITO\s+DIRETTO|PAGAMENTO\s+EFFETTUATO|"
     r"ADDEBITO\s+IN\s+C/C|SALVO\s+BUON\s+FINE", re.I)
 
 

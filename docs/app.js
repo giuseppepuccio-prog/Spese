@@ -1553,7 +1553,7 @@ $('#btn-altri').addEventListener('click', () => {
    Solo i mesi con stipendio accreditato: gli altri mostrerebbero le spese
    senza le entrate, simulando un rosso che non esiste. */
 const CAT_FISSE = ['Casa e utenze', 'Assicurazioni', 'Abbonamenti digitali', 'AI',
-  'Commissioni bancarie', 'Imposte e bolli', 'Servizi professionali',
+  'Commissioni bancarie', 'Imposte e bolli', 'Servizi professionali', 'Commercialista',
   'Mutuo Siena', 'Mutuo Milano'];
 const CAT_COMPRIMIBILI = ['Ristoranti e bar', 'Shopping', 'Tempo libero',
   'Pagamenti Satispay'];

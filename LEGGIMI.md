@@ -7,9 +7,10 @@ posto, le categorizza e le mostra su smartphone.
 
 ```
 Estratti conto (sul PC)              Sito (su GitHub Pages)
-  00. Amex\*.xlsx  ─┐
-                    ├─> build.py ─> data.enc (cifrato) ─> index.html
-  01. Fineco\*.pdf ─┘                                      su telefono
+  00. Amex Platino\AAAA\*.xlsx ─┐
+  02. Amex Gold\AAAA\*.xlsx    ─┼─> build.py ─> data.enc (cifrato) ─> index.html
+  01. Fineco\AAAA\*.pdf        ─┤                                      su telefono
+  01. Fineco\Movimenti Excel\  ─┘  (solo dopo l'ultimo estratto PDF)
 ```
 
 I dati **non escono mai in chiaro**: `build.py` li cifra con AES-256 usando la
@@ -28,6 +29,14 @@ nel browser del telefono.
 
 Puoi ricaricare gli stessi file quante volte vuoi: i movimenti già presenti
 vengono riconosciuti e non duplicati.
+
+**Fineco fra un estratto e l'altro**: l'export Excel dei movimenti (sito
+Fineco → Movimenti → Esporta) si mette in `01. Fineco\Movimenti Excel`. Se ne
+usano solo i movimenti **dopo l'ultima data coperta dai PDF**: quando arriva
+l'estratto trimestrale quei movimenti escono da soli, e le scelte fatte
+nell'app (categoria, pranzo/cena) passano al movimento del PDF con stessa
+data e importo. L'Excel spezza le descrizioni lunghe: IBAN e nomi vengono
+ricomposti, il resto del testo può restare un po' sporco.
 
 **Le carte vengono distinte da sole**: il nome ("Amex Oro", "Amex Platino") e
 le ultime cifre si leggono dall'intestazione del file. Se hai più di due conti

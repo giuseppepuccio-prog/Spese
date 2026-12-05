@@ -46,7 +46,11 @@ G_TRATT = {
     'Z00902': '-fisso', 'Z50023': '-mensilita_agg',
 }
 G_FIG = {'006844': 'tfr_fondo', '003501': 'polizza_sanitaria', '002252': 'ticket',
-         '002253': 'ticket', '004556': 'polizza_extra', '002010': 'fringe_auto'}
+         '002253': 'ticket', '004556': 'polizza_extra', '002010': 'fringe_auto',
+         # contributo SACE al fondo pensione: da dirigente (002842) e da quadro
+         # (002844 + oneri di gestione 003845/003846)
+         '002842': 'prev_azienda', '002844': 'prev_azienda',
+         '003845': 'prev_azienda', '003846': 'prev_azienda'}
 
 # Inflazione media annua ISTAT (NIC). Aggiungi qui gli anni nuovi quando escono.
 INFLAZIONE = {2022: 8.1, 2023: 5.7, 2024: 1.0, 2025: 1.5}
@@ -307,7 +311,9 @@ def analizza(base):
                     'anno', 'mese', 'paga_base', 'ad_pers', 'prev_progr'):
                 y[k] += v
         y['n'] += 1
-        y['prev_azienda'] = max(y['prev_azienda'], r.get('prev_progr', 0))
+    # il progressivo 006990 si ferma al mese precedente: meglio sommare le voci
+    for y in Y.values():
+        y['prev_azienda'] = y['f_prev_azienda']
     mensili = [r for r in righe if r['tipo'] == 'mese']
     ordinari = [r for r in mensili if not r.get('c_mbo')]
     ord_media = {a: statistics.mean([r['netto_pulito'] for r in ordinari if r['anno'] == a] or [0]) for a in Y}
@@ -623,7 +629,7 @@ CSS = '''
 '''
 
 
-def pagina(a, generato_il):
+def pagina(a, generato_il, previdenza_html=''):
     """Il frammento HTML della pagina (stile incluso), uguale per app e file."""
     Y, righe, anni = a['anni'], a['righe'], list(a['anni'])
     primo, ultimo = righe[0], righe[-1]
@@ -665,6 +671,7 @@ Per aggiungerne altri mettili in una sottocartella di <i>03. Cedolini SACE</i> e
 <div class="card"><h3>Netto di un mese ordinario, anno su anno</h3>
 <p class="note">Esclusi MBO, 13ª/14ª, rimborsi, 730 e dicembre (conguaglio).</p>{_grafico_stagionale(righe, anni)}</div>
 <div class="card">{_tabella_mesi(a)}<p class="note">Netto ord. = netto meno trasferte, rimborsi e 730. Polizza tassata = quota della polizza sanitaria che entra nell'imponibile. Prev. dedotta = quota della previdenza ancora deducibile.</p></div>
+{previdenza_html}
 <h2>Cosa manca</h2>
 <div class="card"><ul>{mancanti or '<li>Nessun cedolino mancante nel periodo coperto.</li>'}
 <li>Per il quadro fiscale completo servono le CU e i 730; per la storia lunga, i cedolini prima del {primo['anno']}.</li></ul>
