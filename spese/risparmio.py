@@ -10,7 +10,7 @@ from statistics import median
 # Spese che si ripetono ogni mese quasi uguali: sono il tuo "costo fisso".
 CATEGORIE_FISSE = {
     "Casa e utenze", "Assicurazioni", "Abbonamenti digitali", "AI",
-    "Commissioni bancarie", "Imposte e bolli", "Servizi professionali", "Commercialista",
+    "Commissioni bancarie", "Imposte e bolli", "Servizi professionali", "Commercialista", "Colf",
     "Mutuo Siena", "Mutuo Milano",
 }
 # Spese su cui puoi davvero incidere nel breve periodo

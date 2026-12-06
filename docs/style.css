@@ -213,7 +213,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- barra di navigazione ---------- */
 .barra { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(8, 1fr);
+  display: grid; grid-template-columns: repeat(9, 1fr);
   background: var(--superficie); border-top: 1px solid var(--bordo);
   padding-bottom: env(safe-area-inset-bottom); }
 .barra button { background: none; border: 0; color: var(--muto);
@@ -233,3 +233,19 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .pagina { animation: entra .18s ease-out; }
   @keyframes entra { from { opacity: 0; transform: translateY(4px); } }
 }
+
+/* ---------- analisi del mese ---------- */
+.titolo-mese { font-size: 1.2rem; margin: 14px 0 10px; text-transform: capitalize; }
+.sezione-mese { margin: 22px 0 8px; font-size: .95rem; }
+.avviso-mese { border-left: 4px solid var(--serie-1); }
+ul.analisi { margin: 6px 0 0; padding-left: 18px; }
+ul.analisi li { margin: 0 0 8px; font-size: .9rem; }
+.pos { color: var(--positivo); font-weight: 600; }
+.neg { color: var(--critico); font-weight: 600; }
+details.voce-mese summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.pallino-cat { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.mese-riga { cursor: pointer; }
+.mese-riga.scelto { background: color-mix(in srgb, var(--serie-1) 8%, transparent); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+.top5 { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: .78rem; color: var(--testo-2); }
+.top5 i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+.top5 b { color: var(--testo); font-weight: 600; font-variant-numeric: tabular-nums; }

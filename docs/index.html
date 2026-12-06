@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f9f9f7">
 <title>Le mie spese</title>
-<link rel="stylesheet" href="style.css?v=c0ce3d77">
+<link rel="stylesheet" href="style.css?v=1698e1f2">
 <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -103,6 +103,11 @@
 
     <div class="scheda" id="scheda-conti"></div>
     <div class="scheda" id="scheda-proiezione"></div>
+  </section>
+
+  <!-- ---------- ANALISI DEL MESE ---------- -->
+  <section class="pagina" id="pag-mese" hidden>
+    <div id="contenuto-mese"></div>
   </section>
 
   <!-- ---------- CATEGORIE ---------- -->
@@ -217,6 +222,7 @@
 
   <nav class="barra">
     <button class="attivo" data-pagina="panoramica"><span>◧</span>Panoramica</button>
+    <button data-pagina="mese"><span>◷</span>Mese</button>
     <button data-pagina="categorie"><span>▤</span>Categorie</button>
     <button data-pagina="viaggi"><span>✈</span>Viaggi</button>
     <button data-pagina="rivedere"><span>!</span>Rivedi<em id="pallino" hidden></em></button>
@@ -229,6 +235,6 @@
 
 <div id="tooltip" class="tooltip" hidden></div>
 
-<script src="app.js?v=c0ce3d77"></script>
+<script src="app.js?v=1698e1f2"></script>
 </body>
 </html>

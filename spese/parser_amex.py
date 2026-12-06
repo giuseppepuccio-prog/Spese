@@ -114,6 +114,25 @@ def _nome_carta(righe_intestazione) -> str:
     return "Amex"
 
 
+# Fino a che data arriva ogni carta: la data di chiusura scritta
+# nell'intestazione ("... / 21 Oct, 2026 a 20 Nov, 2026"), non l'ultimo
+# movimento, che su una carta poco usata puo' essere settimane prima.
+# La pipeline la usa per sapere quali mesi sono completi.
+COPERTURE: dict[str, str] = {}
+MESI_EN = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+RE_CHIUSURA = re.compile(r" a (\d{1,2}) ([A-Za-z]{3})[a-z]*,? (\d{4})")
+
+
+def _chiusura(righe_intestazione) -> str:
+    for r in righe_intestazione or []:
+        for c in r:
+            m = RE_CHIUSURA.search(_cella(c))
+            if m and m.group(2).lower() in MESI_EN:
+                mese = MESI_EN.index(m.group(2).lower()) + 1
+                return f"{m.group(3)}-{mese:02d}-{int(m.group(1)):02d}"
+    return ""
+
+
 def leggi_file(percorso: str) -> list[Transazione]:
     wb = openpyxl.load_workbook(percorso, data_only=True)
     nome_file = os.path.basename(percorso)
@@ -133,6 +152,9 @@ def leggi_file(percorso: str) -> list[Transazione]:
         # il nome della carta sta nell'intestazione, sopra i movimenti:
         # senza leggerlo, Platino e Oro finirebbero indistinguibili
         conto = _nome_carta(righe[:idx_header])
+        chiusura = _chiusura(righe[:idx_header])
+        if chiusura and chiusura > COPERTURE.get(conto, ""):
+            COPERTURE[conto] = chiusura
 
         col = {_cella(c).lower(): j for j, c in enumerate(righe[idx_header])
                if _cella(c)}

@@ -17,11 +17,12 @@ from . import config
 # deve stare nel codice: arriva da data/config_personale.json.
 _TITOLARE = re.escape(config.TITOLARE.upper()) if config.TITOLARE else ""
 _NOMI_FAMILIARI = "|".join(re.escape(f.upper()) for f in config.FAMILIARI)
-_RE_FAMILIARI = (
-    (_NOMI_FAMILIARI + "|" if _NOMI_FAMILIARI else "")
-    + (rf"BEN:\s*(?!{_TITOLARE})|BENEFICIARIO:\s*(?!{_TITOLARE})"
-       if _TITOLARE else r"BEN:\s+[A-Z]")
-)
+# Solo i familiari indicati in config_personale.json. Prima valeva ogni
+# bonifico a terzi, e ci finivano la TARI, una multa, consulenze e alberghi.
+# Senza familiari configurati resta la vecchia regola, meglio di niente.
+_RE_FAMILIARI = _NOMI_FAMILIARI or (
+    rf"BEN:\s*(?!{_TITOLARE})|BENEFICIARIO:\s*(?!{_TITOLARE})"
+    if _TITOLARE else r"BEN:\s+[A-Z]")
 
 # ---------------------------------------------------------------------------
 # Piattaforme: la sede legale NON indica dove hai speso.
@@ -65,7 +66,7 @@ REGOLE_CATEGORIA: list[tuple[str, str]] = [
     # "Protocollo Delega" e' come Fineco registra i pagamenti F24 e i tributi
     ("Imposte e bolli",      r"IMPOSTA DI BOLLO|\bIMPOSTA\b|\bBOLLO\b|\bF24\b|\bTASSE\b|"
                              r"\bTARI\b|\bIMU\b|PROTOCOLLO DELEGA|DELEGA N|TRIBUT|"
-                             r"AGENZIA ENTRATE|\bCANONE RAI\b"),
+                             r"AGENZIA ENTRATE|\bCANONE RAI\b|BOLLETTINO.*\bINPS\b|\bINPS\b"),
     ("Assicurazioni",        r"GENERALI|UNIPOL|ALLIANZ|AXA\b|ZURICH|CATTOLICA|REALE MUTUA|"
                              r"ASSICURA|POLIZZA|VERTI|GENIALLOYD|PRIMA\.IT"),
     ("Commissioni bancarie", r"CANONE MENSILE|SPESE CONTO|QUOTA ASSOCIATIVA|QUOTA ANNUALE|"
@@ -396,6 +397,9 @@ def regola_personale(t, regole_personali: dict | None = None):
     return "", ""
 
 
+CATEGORIE_SOLO_ENTRATE = {"Stipendio", "Entrate famiglia"}
+
+
 def assegna_categoria(t, regole_personali: dict | None = None) -> str:
     """Ordine: tue regole personali, esercenti noti, categoria Amex, regole generali."""
     testo = _testo(t)
@@ -428,6 +432,10 @@ def assegna_categoria(t, regole_personali: dict | None = None) -> str:
 
     # 4. regole generali
     for categoria, pattern in REGOLE_CATEGORIA:
+        # "INPS" in un'uscita e' un bollettino che paghi tu, non l'assegno
+        # unico: le categorie di entrata valgono solo per gli accrediti
+        if t.importo < 0 and categoria in CATEGORIE_SOLO_ENTRATE:
+            continue
         if re.search(pattern, testo, re.I):
             return categoria
 

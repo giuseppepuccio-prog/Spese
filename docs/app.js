@@ -1553,7 +1553,7 @@ $('#btn-altri').addEventListener('click', () => {
    Solo i mesi con stipendio accreditato: gli altri mostrerebbero le spese
    senza le entrate, simulando un rosso che non esiste. */
 const CAT_FISSE = ['Casa e utenze', 'Assicurazioni', 'Abbonamenti digitali', 'AI',
-  'Commissioni bancarie', 'Imposte e bolli', 'Servizi professionali', 'Commercialista',
+  'Commissioni bancarie', 'Imposte e bolli', 'Servizi professionali', 'Commercialista', 'Colf',
   'Mutuo Siena', 'Mutuo Milano'];
 const CAT_COMPRIMIBILI = ['Ristoranti e bar', 'Shopping', 'Tempo libero',
   'Pagamenti Satispay'];
@@ -2086,10 +2086,267 @@ function disegnaMovimenti() {
 }
 $('#cerca').addEventListener('input', disegnaMovimenti);
 
+/* ================= 4b. ANALISI DEL MESE ================= */
+
+/* Due viste sulla stessa pagina:
+   1. "Mese per mese": ogni mese con il totale, il mutuo e le 5 voci che
+      pesano di piu' (mutuo escluso), sempre ricalcolato dai movimenti, quindi
+      tiene conto delle correzioni fatte nell'app.
+   2. "Dettaglio": un mese a scelta (all'apertura l'ultimo completo) con
+      un'analisi scritta, il confronto con la media dei 6 mesi prima e il
+      dettaglio delle 5 voci principali fino al singolo movimento.
+   Un mese e' "completo" quando tutti i conti attivi sono coperti dagli
+   estratti fino all'ultimo giorno (DATI.copertura, calcolata da build.py). */
+
+let MESE_SCELTO = null;
+const MESI_LUNGHI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
+  'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const meseLungo = (m) => { const [a, x] = m.split('-'); return `${MESI_LUNGHI[+x - 1]} ${a}`; };
+const eMutuo = (t) => /^Mutuo/i.test(t.categoria || '');
+const eSpesa = (t) => !t.escludi && t.importo < 0 && !['Entrate', 'Risparmio'].includes(t.macro);
+const spostaMese = (m, n) => {
+  const [a, x] = m.split('-').map(Number);
+  return new Date(Date.UTC(a, x - 1 + n, 1)).toISOString().slice(0, 7);
+};
+const ultimoGiorno = (m) => {
+  const [a, x] = m.split('-').map(Number);
+  return new Date(Date.UTC(a, x, 0)).toISOString().slice(0, 10);
+};
+const somma = (lista) => lista.reduce((s, t) => s + -t.importo, 0);
+/* nome leggibile: per bonifici e addebiti SEPA il testo grezzo e' lungo e
+   pieno di codici, serve solo il beneficiario o il creditore */
+const nomeEsercente = (t) => {
+  let n = (t.venditore || t.merchant || t.descrizione || '').trim();
+  let m = n.match(/^(?:Ben|Beneficiario):\s*(.+?)(?=\s+(?:Ins|Iban|Data Inserimento|Dt-Ord|Bnl\d)\b|$)/i);
+  if (m) n = 'Bonifico a ' + m[1];
+  else if ((m = n.match(/^(.+?)\s+Addebito\s+Sdd/i))) n = m[1];
+  else if ((m = n.match(/^(Pagamento|Commissioni) Bollettino Cbill:\s*\S+?-?(.*)$/i))) n = `Bollettino ${m[2].trim()}`;
+  n = n.replace(/\s{2,}.*$/, '').trim();
+  return n.length > 42 ? n.slice(0, 42) + '…' : n;
+};
+const pct = (x) => `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`;
+
+function copertura() {
+  if (DATI.copertura && Object.keys(DATI.copertura).length) return DATI.copertura;
+  const fine = {};   // dati vecchi senza copertura: l'ultimo movimento per conto
+  DATI.transazioni.forEach((t) => { if (!fine[t.conto] || t.data > fine[t.conto]) fine[t.conto] = t.data; });
+  return fine;
+}
+
+/* conti attivi = con movimenti nei 3 mesi precedenti o nel mese stesso */
+function statoMese(m) {
+  const cop = copertura();
+  const da = spostaMese(m, -3);
+  const attivi = new Set(DATI.transazioni
+    .filter((t) => { const x = t.data.slice(0, 7); return x >= da && x <= m; })
+    .map((t) => t.conto));
+  const mancano = [...attivi]
+    .filter((c) => (cop[c] || '') < ultimoGiorno(m))
+    .map((c) => ({ conto: c, fino: cop[c] }));
+  return { completo: mancano.length === 0, mancano };
+}
+
+function riepilogoMese(m) {
+  const mov = DATI.transazioni.filter((t) => t.data.slice(0, 7) === m);
+  const spese = mov.filter(eSpesa);
+  const mutui = spese.filter(eMutuo);
+  const altre = spese.filter((t) => !eMutuo(t));
+  const perCat = {};
+  altre.forEach((t) => {
+    const c = t.categoria || 'Da classificare';
+    (perCat[c] = perCat[c] || []).push(t);
+  });
+  const categorie = Object.entries(perCat)
+    .map(([nome, lista]) => ({ nome, totale: somma(lista), mov: lista }))
+    .sort((a, b) => b.totale - a.totale);
+  const entrate = mov.filter((t) => !t.escludi && t.macro === 'Entrate' && t.importo > 0)
+    .reduce((s, t) => s + t.importo, 0);
+  return { mese: m, mov, spese, totale: somma(spese), mutui: somma(mutui), mutuiMov: mutui,
+           senzaMutui: somma(altre), altre, categorie, entrate };
+}
+
+function mesiConSpese() {
+  return [...new Set(DATI.transazioni.filter(eSpesa).map((t) => t.data.slice(0, 7)))].sort();
+}
+
+function ultimoMeseCompleto(mesi) {
+  for (let i = mesi.length - 1; i >= 0; i--) if (statoMese(mesi[i]).completo) return mesi[i];
+  return mesi[mesi.length - 1];
+}
+
+/* media dei 6 mesi completi precedenti: totale e per categoria */
+function mediaPrecedente(m, n = 6) {
+  const mesi = [];
+  for (let k = 1; mesi.length < n && k <= 24; k++) {
+    const x = spostaMese(m, -k);
+    if (statoMese(x).completo && mesiConSpese().includes(x)) mesi.push(x);
+  }
+  if (!mesi.length) return null;
+  const riep = mesi.map(riepilogoMese);
+  const perCat = {};
+  riep.forEach((r) => r.categorie.forEach((c) => { perCat[c.nome] = (perCat[c.nome] || 0) + c.totale; }));
+  Object.keys(perCat).forEach((k) => { perCat[k] /= mesi.length; });
+  const media = (f) => riep.reduce((s, r) => s + f(r), 0) / mesi.length;
+  // esercenti visti nei 12 mesi prima: per riconoscere le spese "nuove"
+  const da12 = spostaMese(m, -12);
+  const visti = new Set(DATI.transazioni
+    .filter((t) => { const x = t.data.slice(0, 7); return x >= da12 && x < m; })
+    .map((t) => nomeEsercente(t).toUpperCase()));
+  return { mesi, totale: media((r) => r.totale), senzaMutui: media((r) => r.senzaMutui),
+           mutui: media((r) => r.mutui), entrate: media((r) => r.entrate), perCat, visti };
+}
+
+/* ---------- 1. mese per mese ---------- */
+function elencoMesi(mesi) {
+  const ultimi = mesi.slice(-12).reverse();
+  return ultimi.map((m) => {
+    const r = riepilogoMese(m);
+    const st = statoMese(m);
+    const top = r.categorie.slice(0, 5);
+    return `<div class="barra-voce mese-riga${m === MESE_SCELTO ? ' scelto' : ''}" data-mese="${m}">
+      <div class="barra-testa">
+        <span class="barra-nome">${meseLungo(m)}${st.completo ? '' : ' <span class="pillola">parziale</span>'}</span>
+        <strong>${eur(r.totale)}</strong>
+      </div>
+      <div class="meta muted piccolo">Mutuo ${eur(r.mutui)} · altre spese ${eur(r.senzaMutui)}${r.entrate ? ` · entrate ${eur(r.entrate)}` : ''}</div>
+      <div class="top5">${top.map((c, i) => `<span><i style="background:${colore(i)}"></i>${c.nome} <b>${eur(c.totale)}</b></span>`).join('')}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ---------- 2. dettaglio ---------- */
+function analisiScritta(r, med, st) {
+  const p = [];
+  if (!st.completo) {
+    p.push(`<b>Mese parziale</b>: ${st.mancano.map((x) => `${x.conto} arriva al ${dataIt(x.fino)}`).join(', ')}. `
+      + 'I confronti qui sotto sottostimano le spese finché non carichi gli estratti mancanti.');
+  }
+  if (med) {
+    const d = r.senzaMutui - med.senzaMutui;
+    p.push(`Al netto del mutuo hai speso <b>${eur(r.senzaMutui)}</b>, `
+      + `${Math.abs(d) < med.senzaMutui * 0.05 ? 'in linea con' : d > 0 ? `<span class="neg">${eur(d)} più</span> della` : `<span class="pos">${eur(-d)} meno</span> della`} `
+      + `media dei ${med.mesi.length} mesi precedenti (${eur(med.senzaMutui)}).`);
+    // le categorie che spiegano lo scostamento
+    const scost = r.categorie.map((c) => ({ ...c, delta: c.totale - (med.perCat[c.nome] || 0) }));
+    Object.keys(med.perCat).forEach((k) => {
+      if (!r.categorie.find((c) => c.nome === k)) scost.push({ nome: k, totale: 0, delta: -med.perCat[k], mov: [] });
+    });
+    const su = scost.filter((c) => c.delta > 50).sort((a, b) => b.delta - a.delta).slice(0, 3);
+    const giu = scost.filter((c) => c.delta < -50).sort((a, b) => a.delta - b.delta).slice(0, 3);
+    if (su.length) p.push('Sopra la media: ' + su.map((c) => `<b>${c.nome}</b> +${eur(c.delta)}`).join(', ') + '.');
+    if (giu.length) p.push('Sotto la media: ' + giu.map((c) => `<b>${c.nome}</b> ${eur(c.delta)}`).join(', ') + '.');
+  }
+  if (r.entrate) {
+    const saldo = r.entrate - r.totale;
+    p.push(`Entrate ${eur(r.entrate)}, spese ${eur(r.totale)} mutuo compreso: il mese chiude a `
+      + `<span class="${saldo >= 0 ? 'pos' : 'neg'}">${eur(saldo)}</span>.`);
+  }
+  // concentrazione: quanto pesano le 5 voci principali
+  const top5 = r.categorie.slice(0, 5).reduce((s, c) => s + c.totale, 0);
+  if (r.senzaMutui) p.push(`Le prime 5 voci fanno il ${Math.round(100 * top5 / r.senzaMutui)}% delle spese senza mutuo.`);
+  // macro: vacanze, lavoro, famiglia
+  const perMacro = {};
+  r.altre.forEach((t) => { perMacro[t.macro] = (perMacro[t.macro] || 0) + -t.importo; });
+  const speciali = Object.entries(perMacro).filter(([k, v]) => k !== 'Ordinario' && v > 1);
+  if (speciali.length) p.push('Fuori dall\'ordinario: ' + speciali.map(([k, v]) => `${k} ${eur(v)}`).join(', ') + '.');
+  // spese singole grandi
+  const grandi = r.altre.filter((t) => -t.importo >= Math.max(150, r.senzaMutui * 0.05))
+    .sort((a, b) => a.importo - b.importo).slice(0, 3);
+  if (grandi.length) p.push('Le spese singole più pesanti: ' + grandi.map((t) => `${nomeEsercente(t)} ${eur(-t.importo)}`).join(', ') + '.');
+  // esercenti nuovi
+  if (med) {
+    const nuovi = {};
+    r.altre.forEach((t) => {
+      const k = nomeEsercente(t).toUpperCase();
+      if (!med.visti.has(k)) nuovi[k] = { nome: nomeEsercente(t), tot: (nuovi[k]?.tot || 0) + -t.importo };
+    });
+    const nn = Object.values(nuovi).filter((x) => x.tot >= 30).sort((a, b) => b.tot - a.tot);
+    if (nn.length) p.push(`Spese da esercenti mai visti nei 12 mesi prima: ${eur(nn.reduce((s, x) => s + x.tot, 0))} `
+      + `(${nn.slice(0, 4).map((x) => `${x.nome} ${eur(x.tot)}`).join(', ')}${nn.length > 4 ? '…' : ''}).`);
+  }
+  const daFare = r.altre.filter((t) => (t.categoria || 'Da classificare') === 'Da classificare' || t.da_rivedere);
+  if (daFare.length) p.push(`${daFare.length} movimenti da classificare o rivedere (${eur(somma(daFare))}): sistemali da <i>Rivedi</i> per un'analisi più precisa.`);
+  return p.map((x) => `<li>${x}</li>`).join('');
+}
+
+function dettaglioCategoria(c, med, i) {
+  const media = med ? med.perCat[c.nome] || 0 : null;
+  const perEs = {};
+  c.mov.forEach((t) => {
+    const k = nomeEsercente(t);
+    perEs[k] = perEs[k] || { nome: k, tot: 0, n: 0 };
+    perEs[k].tot += -t.importo; perEs[k].n += 1;
+  });
+  const esercenti = Object.values(perEs).sort((a, b) => b.tot - a.tot);
+  const confronto = media === null ? '' : media < 1 ? ' · nessuna spesa nei mesi prima'
+    : ` · media ${eur(media)} (${pct(c.totale / media - 1)})`;
+  return `<details class="scheda voce-mese">
+    <summary><span class="barra-nome"><i class="pallino-cat" style="background:${colore(i)}"></i>${i + 1}. ${c.nome}</span>
+      <strong>${eur(c.totale)}</strong></summary>
+    <p class="muted piccolo">${c.mov.length} movimenti${confronto}</p>
+    <table><tr><th>Esercente</th><th class="num">Volte</th><th class="num">Totale</th></tr>
+      ${esercenti.slice(0, 8).map((x) => `<tr><td>${x.nome}</td><td class="num">${x.n}</td><td class="num">${eur(x.tot, 2)}</td></tr>`).join('')}
+      ${esercenti.length > 8 ? `<tr><td class="muted">altri ${esercenti.length - 8}</td><td></td><td class="num">${eur(esercenti.slice(8).reduce((s, x) => s + x.tot, 0), 2)}</td></tr>` : ''}
+    </table>
+    <details class="movimenti-finali"><summary class="piccolo">Tutti i movimenti</summary>
+      ${c.mov.slice().sort((a, b) => a.data.localeCompare(b.data)).map(rigaMovimento).join('')}
+    </details>
+  </details>`;
+}
+
+function disegnaMese() {
+  const mesi = mesiConSpese();
+  if (!mesi.length) { $('#contenuto-mese').innerHTML = '<p class="muted">Nessuna spesa nei dati.</p>'; return; }
+  if (!MESE_SCELTO || !mesi.includes(MESE_SCELTO)) MESE_SCELTO = ultimoMeseCompleto(mesi);
+  const m = MESE_SCELTO;
+  const r = riepilogoMese(m);
+  const st = statoMese(m);
+  const med = mediaPrecedente(m);
+  const d = (v, base) => (base ? `${pct(v / base - 1)} sulla media` : '');
+
+  $('#contenuto-mese').innerHTML = `
+    <div class="chip-riga" id="scelta-mese">
+      ${mesi.slice(-12).map((x) => `<button class="chip${x === m ? ' attivo' : ''}" data-mese="${x}">${meseBreve(x)}${statoMese(x).completo ? '' : ' ·'}</button>`).join('')}
+    </div>
+    <h2 class="titolo-mese">${meseLungo(m)}${st.completo ? '' : ' <span class="pillola">parziale</span>'}</h2>
+    <div class="tessere">
+      <div class="tessera"><div class="etichetta">Spese totali</div><div class="valore">${eur(r.totale)}</div>
+        <div class="nota">${med ? d(r.totale, med.totale) : ''}</div></div>
+      <div class="tessera"><div class="etichetta">Mutuo</div><div class="valore">${eur(r.mutui)}</div>
+        <div class="nota">${r.mutuiMov.map((t) => `${t.categoria.replace('Mutuo ', '')} ${eur(-t.importo)}`).join(' · ') || '—'}</div></div>
+      <div class="tessera"><div class="etichetta">Spese senza mutuo</div><div class="valore">${eur(r.senzaMutui)}</div>
+        <div class="nota">${med ? `media ${eur(med.senzaMutui)} · ${d(r.senzaMutui, med.senzaMutui)}` : ''}</div></div>
+      <div class="tessera"><div class="etichetta">Entrate − spese</div>
+        <div class="valore ${r.entrate - r.totale >= 0 ? 'pos' : 'neg'}">${eur(r.entrate - r.totale)}</div>
+        <div class="nota">entrate ${eur(r.entrate)}</div></div>
+    </div>
+
+    <div class="scheda avviso-mese"><h3>Analisi</h3><ul class="analisi">${analisiScritta(r, med, st)}</ul></div>
+
+    <h3 class="sezione-mese">Mutuo</h3>
+    <div class="scheda">${r.mutuiMov.length ? r.mutuiMov.map(rigaMovimento).join('') : '<p class="muted">Nessuna rata nel mese.</p>'}</div>
+
+    <h3 class="sezione-mese">Le 5 voci principali dopo il mutuo</h3>
+    ${r.categorie.slice(0, 5).map((c, i) => dettaglioCategoria(c, med, i)).join('')}
+
+    ${r.categorie.length > 5 ? `<details class="scheda"><summary>Le altre ${r.categorie.length - 5} voci · ${eur(r.categorie.slice(5).reduce((s, c) => s + c.totale, 0))}</summary>
+      <table>${r.categorie.slice(5).map((c) => `<tr><td>${c.nome}</td><td class="num">${c.mov.length}</td><td class="num">${eur(c.totale)}</td>
+        <td class="num muted">${med && med.perCat[c.nome] ? 'media ' + eur(med.perCat[c.nome]) : ''}</td></tr>`).join('')}</table></details>` : ''}
+
+    <h3 class="sezione-mese">Mese per mese</h3>
+    <p class="muted piccolo">Ultimi 12 mesi: il mutuo e le 5 voci principali. Tocca un mese per aprirne il dettaglio.</p>
+    <div class="scheda">${elencoMesi(mesi)}</div>
+    ${med ? `<p class="muted piccolo">Medie calcolate su ${med.mesi.map(meseBreve).join(', ')} (mesi completi).</p>` : ''}`;
+
+  const scegli = (x) => { MESE_SCELTO = x; disegnaMese(); $('#contenuto-mese').scrollIntoView({ behavior: 'smooth' }); };
+  $$('#scelta-mese .chip').forEach((b) => b.addEventListener('click', () => scegli(b.dataset.mese)));
+  $$('#contenuto-mese .mese-riga').forEach((b) => b.addEventListener('click', () => scegli(b.dataset.mese)));
+}
+
 /* ================= 5. NAVIGAZIONE ================= */
 
 const TITOLI = {
-  panoramica: 'Panoramica', categorie: 'Categorie', viaggi: 'Viaggi',
+  panoramica: 'Panoramica', mese: 'Analisi del mese', categorie: 'Categorie', viaggi: 'Viaggi',
   rivedere: 'Da rivedere', ristoranti: 'Ristoranti e bar',
   risparmio: 'Risparmio', stipendio: 'Stipendio', movimenti: 'Movimenti',
 };
@@ -2112,7 +2369,8 @@ function vai(pagina) {
   $('#titolo-sezione').textContent = TITOLI[pagina];
   // il periodo vale ovunque; il tipo di spesa non ha senso dove non si applica
   // lo stipendio ha i suoi periodi (tutti i cedolini): i filtri non si applicano
-  $('#filtri').hidden = pagina === 'stipendio';
+  // anche l'analisi del mese ha il suo selettore: i filtri non si applicano
+  $('#filtri').hidden = ['stipendio', 'mese'].includes(pagina);
   $('#filtro-macro').hidden = ['rivedere', 'risparmio'].includes(pagina);
   $('#filtri-custom').hidden = $('#periodo').value !== 'custom';
   nascondiTip();
@@ -2133,6 +2391,7 @@ function disegna() {
   $('#sottotitolo-periodo').textContent =
     `${meseBreve(da)} → ${meseBreve(a)} · aggiornato il ${DATI.generato_il || '—'}`;
   if (PAGINA === 'panoramica') disegnaPanoramica();
+  if (PAGINA === 'mese') disegnaMese();
   if (PAGINA === 'categorie') disegnaCategorie();
   if (PAGINA === 'viaggi') disegnaViaggi();
   if (PAGINA === 'rivedere') disegnaRivedere();

@@ -44,6 +44,8 @@ def costruisci(radice_dati: str, file_override: str,
     transazioni = []
     letti_per_tipo = {"amex": 0, "fineco": 0, "fineco_excel": 0}
     fineco_excel = []
+    parser_amex.COPERTURE.clear()
+    parser_fineco.COPERTURA_EXCEL["al"] = ""
 
     for percorso in trova_estratti(radice_dati):
         try:
@@ -106,8 +108,20 @@ def costruisci(radice_dati: str, file_override: str,
             t.escludi = bool(o["escludi"])
         t.da_rivedere = False
 
+    # fino a che giorno ogni conto e' coperto dai documenti caricati: serve
+    # all'app per dire se un mese e' completo o ne manca un pezzo
+    copertura = dict(parser_amex.COPERTURE)
+    fineco_fine = max(copertura_pdf, parser_fineco.COPERTURA_EXCEL["al"] if excel_usati else "")
+    if fineco_fine:
+        copertura["Fineco c/c"] = fineco_fine
+    # conti senza una data di chiusura leggibile: vale l'ultimo movimento
+    for t in tx:
+        if t.conto and t.conto not in parser_amex.COPERTURE and t.conto != "Fineco c/c":
+            copertura[t.conto] = max(copertura.get(t.conto, ""), t.data)
+
     return {
         "transazioni": [t.to_dict() for t in tx],
+        "copertura": copertura,
         "viaggi": viaggi,
         "acquisti_online": portali.riepilogo(tx),
         "statistiche": _statistiche(tx, viaggi),

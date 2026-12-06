@@ -248,6 +248,9 @@ def _ripara_excel(testo: str) -> str:
     return testo
 
 
+COPERTURA_EXCEL = {"al": ""}
+
+
 def e_excel_fineco(percorso: str) -> bool:
     import openpyxl
     try:
@@ -266,6 +269,10 @@ def leggi_excel(percorso: str) -> list[Transazione]:
     colonne, out = None, []
     for r in ws.iter_rows(values_only=True):
         if colonne is None:
+            m = re.search(r"Al:\s*(\d{2})/(\d{2})/(\d{4})", str(r[0] or ""))
+            if m:
+                al = f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+                COPERTURA_EXCEL["al"] = max(COPERTURA_EXCEL["al"], al)
             if r and r[0] == "Data_Operazione":
                 colonne = {str(c): i for i, c in enumerate(r) if c}
             continue
