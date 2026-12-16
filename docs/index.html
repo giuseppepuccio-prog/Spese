@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f9f9f7">
 <title>Le mie spese</title>
-<link rel="stylesheet" href="style.css?v=1698e1f2">
+<link rel="stylesheet" href="style.css?v=a2f0e493">
 <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -220,21 +220,40 @@
     <div id="elenco-movimenti"></div>
   </section>
 
-  <nav class="barra">
+  <!-- telefono: le 4 pagine piu' usate + il menu completo -->
+  <nav class="barra" aria-label="Pagine principali">
     <button class="attivo" data-pagina="panoramica"><span>◧</span>Panoramica</button>
     <button data-pagina="mese"><span>◷</span>Mese</button>
-    <button data-pagina="categorie"><span>▤</span>Categorie</button>
-    <button data-pagina="viaggi"><span>✈</span>Viaggi</button>
-    <button data-pagina="rivedere"><span>!</span>Rivedi<em id="pallino" hidden></em></button>
-    <button data-pagina="ristoranti"><span>✻</span>Ristoranti</button>
-    <button data-pagina="risparmio"><span>◆</span>Risparmio</button>
-    <button data-pagina="stipendio"><span>€</span>Stipendio</button>
     <button data-pagina="movimenti"><span>≡</span>Movimenti</button>
+    <button data-pagina="stipendio"><span>€</span>Stipendio</button>
+    <button id="btn-menu" aria-expanded="false" aria-controls="menu"><span>☰</span>Menu<em class="pallino" hidden></em></button>
   </nav>
 </main>
 
+<!-- menu completo: foglio dal basso sul telefono, colonna fissa sul computer -->
+<div id="velo" class="velo" hidden></div>
+<nav id="menu" class="menu" aria-label="Tutte le pagine" hidden>
+  <div class="menu-testa">
+    <strong>Spese</strong>
+    <button id="btn-chiudi-menu" class="icona" aria-label="Chiudi menu">✕</button>
+  </div>
+  <p class="menu-gruppo">Le spese</p>
+  <button data-pagina="panoramica"><span>◧</span><b>Panoramica</b><small>Totali e andamento</small></button>
+  <button data-pagina="mese"><span>◷</span><b>Analisi del mese</b><small>Un mese confrontato con la media</small></button>
+  <button data-pagina="categorie"><span>▤</span><b>Categorie</b><small>Dove vanno i soldi</small></button>
+  <button data-pagina="movimenti"><span>≡</span><b>Movimenti</b><small>Elenco completo e ricerca</small></button>
+  <p class="menu-gruppo">Approfondimenti</p>
+  <button data-pagina="viaggi"><span>✈</span><b>Viaggi</b><small>Spese per viaggio</small></button>
+  <button data-pagina="ristoranti"><span>✻</span><b>Ristoranti e bar</b><small>Locali e frequenza</small></button>
+  <button data-pagina="risparmio"><span>◆</span><b>Risparmio</b><small>Dove si può tagliare</small></button>
+  <p class="menu-gruppo">Lavoro</p>
+  <button data-pagina="stipendio"><span>€</span><b>Stipendio</b><small>Cedolini, CU e previdenza</small></button>
+  <p class="menu-gruppo">Da fare</p>
+  <button data-pagina="rivedere"><span>!</span><b>Da rivedere</b><small>Movimenti da classificare</small><em class="pallino" hidden></em></button>
+</nav>
+
 <div id="tooltip" class="tooltip" hidden></div>
 
-<script src="app.js?v=1698e1f2"></script>
+<script src="app.js?v=a2f0e493"></script>
 </body>
 </html>

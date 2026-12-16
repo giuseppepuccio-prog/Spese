@@ -2365,7 +2365,12 @@ function disegnaStipendio() {
 function vai(pagina) {
   PAGINA = pagina;
   $$('.pagina').forEach((s) => { s.hidden = s.id !== 'pag-' + pagina; });
-  $$('.barra button').forEach((b) => b.classList.toggle('attivo', b.dataset.pagina === pagina));
+  $$('[data-pagina]').forEach((b) => b.classList.toggle('attivo', b.dataset.pagina === pagina));
+  // pagina che non ha un pulsante in basso: si accende "Menu"
+  $('#btn-menu').classList.toggle('attivo',
+    !$(`.barra [data-pagina="${pagina}"]`));
+  chiudiMenu();
+  window.scrollTo(0, 0);
   $('#titolo-sezione').textContent = TITOLI[pagina];
   // il periodo vale ovunque; il tipo di spesa non ha senso dove non si applica
   // lo stipendio ha i suoi periodi (tutti i cedolini): i filtri non si applicano
@@ -2377,13 +2382,28 @@ function vai(pagina) {
   disegna();
 }
 
-$$('.barra button').forEach((b) => b.addEventListener('click', () => vai(b.dataset.pagina)));
+$$('[data-pagina]').forEach((b) => b.addEventListener('click', () => vai(b.dataset.pagina)));
+
+function apriMenu() {
+  $('#menu').hidden = false;
+  $('#velo').hidden = false;
+  $('#btn-menu').setAttribute('aria-expanded', 'true');
+}
+function chiudiMenu() {
+  $('#menu').hidden = true;
+  $('#velo').hidden = true;
+  $('#btn-menu').setAttribute('aria-expanded', 'false');
+}
+$('#btn-menu').addEventListener('click', () => ($('#menu').hidden ? apriMenu() : chiudiMenu()));
+$('#btn-chiudi-menu').addEventListener('click', chiudiMenu);
+$('#velo').addEventListener('click', chiudiMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') chiudiMenu(); });
 
 function aggiornaPallino() {
   const dubbi = DATI.transazioni.filter((t) => t.da_rivedere && !CORREZIONI[t.id]).length;
   const daFare = DATI.transazioni.filter((t) => !t.escludi && t.importo < 0
     && t.categoria === 'Da classificare' && !CORREZIONI[t.id]).length;
-  $('#pallino').hidden = (dubbi + daFare) === 0;
+  $$('.pallino').forEach((p) => { p.hidden = (dubbi + daFare) === 0; });
 }
 
 function disegna() {

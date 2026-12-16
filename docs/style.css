@@ -213,18 +213,60 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- barra di navigazione ---------- */
 .barra { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(9, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--superficie); border-top: 1px solid var(--bordo);
   padding-bottom: env(safe-area-inset-bottom); }
 .barra button { background: none; border: 0; color: var(--muto);
-  font-size: .58rem; font-weight: 500; padding: 8px 1px 9px; border-radius: 0;
+  font-size: .7rem; font-weight: 500; padding: 8px 1px 9px; border-radius: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   position: relative; min-height: 56px; }
-.barra button span { font-size: 1.05rem; line-height: 1; }
+.barra button span { font-size: 1.15rem; line-height: 1; }
 .barra button.attivo { color: var(--serie-1); }
 .barra em { position: absolute; top: 6px; right: 50%; margin-right: -18px;
   width: 7px; height: 7px; border-radius: 99px; background: var(--serie-2); }
+
+/* menu completo: sul telefono un foglio che sale dal basso */
+.velo { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.35); }
+.menu { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21;
+  max-height: 85dvh; overflow-y: auto; background: var(--superficie);
+  border-radius: 18px 18px 0 0; border-top: 1px solid var(--bordo);
+  padding: 6px 12px calc(14px + env(safe-area-inset-bottom)); }
+.menu-testa { display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 4px 2px; }
+.menu-gruppo { margin: 14px 6px 4px; font-size: .72rem; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--muto); }
+.menu button[data-pagina] { width: 100%; display: grid; position: relative;
+  grid-template-columns: 30px 1fr; grid-template-rows: auto auto; column-gap: 8px;
+  text-align: left; background: none; color: var(--testo); border: 0;
+  padding: 9px 10px; min-height: 50px; font-weight: 500; }
+.menu button[data-pagina] span { grid-row: 1 / 3; align-self: center;
+  font-size: 1.15rem; color: var(--testo-2); text-align: center; }
+.menu button[data-pagina] b { font-weight: 600; font-size: .95rem; }
+.menu button[data-pagina] small { color: var(--muto); font-size: .78rem; }
+.menu button[data-pagina]:hover { background: var(--piano); }
+.menu button[data-pagina].attivo {
+  background: color-mix(in srgb, var(--serie-1) 10%, transparent); }
+.menu button[data-pagina].attivo b,
+.menu button[data-pagina].attivo span { color: var(--serie-1); }
+.menu em { position: absolute; right: 14px; top: 50%; margin-top: -4px;
+  width: 8px; height: 8px; border-radius: 99px; background: var(--serie-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .menu:not([hidden]) { animation: sale .2s ease-out; }
+  @keyframes sale { from { transform: translateY(24px); opacity: .6; } }
+}
+
+/* computer: niente barra in basso, il menu resta fisso a sinistra */
+@media (min-width: 1000px) {
+  .barra, .velo, #btn-chiudi-menu { display: none !important; }
+  .menu, .menu[hidden] { display: block; top: 0; right: auto; width: 250px;
+    max-height: none; border-radius: 0; border-top: 0;
+    border-right: 1px solid var(--bordo); animation: none !important; }
+  .menu-testa { padding: 18px 6px 4px; }
+  .menu-testa strong { font-size: 1.1rem; }
+  main { padding-left: 14px; padding-bottom: 40px;
+    margin-left: max(250px, calc((100vw - 900px) / 2)); margin-right: auto; }
+}
 
 @media (min-width: 620px) {
   .tessere { grid-template-columns: repeat(4, 1fr); }
