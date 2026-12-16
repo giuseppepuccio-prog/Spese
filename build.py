@@ -52,6 +52,26 @@ def cifra(dati: bytes, password: str) -> bytes:
     return salt + iv + testo_cifrato
 
 
+def apre_i_dati_attuali(password: str) -> bool | None:
+    """True se la password decifra il data.enc gia' pubblicato, False se no,
+    None se non c'e' ancora un data.enc da confrontare."""
+    percorso = os.path.join(SITO, "data.enc")
+    if not os.path.exists(percorso):
+        return None
+    with open(percorso, "rb") as f:
+        blob = f.read()
+    if len(blob) < 64:
+        return None
+    salt, iv, testo_cifrato = blob[:16], blob[16:28], blob[28:]
+    kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt,
+                     iterations=ITERAZIONI)
+    try:
+        AESGCM(kdf.derive(password.encode("utf-8"))).decrypt(iv, testo_cifrato, None)
+        return True
+    except Exception:
+        return False
+
+
 def chiedi_password(messaggio: str) -> str:
     """Come getpass, ma su Windows mostra un * per ogni carattere.
 
@@ -166,6 +186,19 @@ def main() -> int:
     if len(password) < 8:
         print("ERRORE: usa una password di almeno 8 caratteri.")
         return 1
+
+    # Senza questo controllo un errore di battitura cifrava i dati con una
+    # password che poi nessuno conosce, e l'app diceva "password errata".
+    if apre_i_dati_attuali(password) is False:
+        print("\nATTENZIONE: questa password NON apre i dati pubblicati adesso.")
+        print("Se hai sbagliato a scriverla, chiudi la finestra e riprova.")
+        if args.password:
+            print("(password da riga di comando: proseguo comunque)")
+        else:
+            print("Se vuoi davvero usare questa password nuova, riscrivila.")
+            if chiedi_password("Conferma la password: ") != password:
+                print("Le due password non coincidono: non ho modificato nulla.")
+                return 1
 
     print(f"Lettura degli estratti conto da:\n  {args.dati}\n")
     dati = costruisci(args.dati, FILE_OVERRIDE, FILE_REGOLE)
