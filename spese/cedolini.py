@@ -39,6 +39,7 @@ G_COMP = {
 }
 G_TRATT = {
     'Z00000': 'inps', 'Z00010': 'inps',
+    'Z00093': 'inps',   # fondo di solidarieta' del settore assicurativo (da quadro), riscosso dall'INPS
     'F03020': 'irpef', 'F06020': 'irpef', 'F09100': 'irpef',
     'F09110': 'addizionali', 'F09130': 'addizionali', 'F09140': 'addizionali',
     'F00491': 'acconto_730', '002007': 'auto',
@@ -58,6 +59,29 @@ INFLAZIONE = {2022: 8.1, 2023: 5.7, 2024: 1.0, 2025: 1.5}
 # Limiti fiscali usati nei testi (art. 51 e art. 10 TUIR)
 ESENZIONE_SANITARIA = 3615.20
 DEDUCIBILITA_PREVIDENZA = 5164.57
+
+# Scaglioni IRPEF (limite superiore, aliquota). SACE applica a ogni cedolino,
+# 13ª e 14ª comprese, gli scaglioni annui divisi per 14; a dicembre il
+# conguaglio ricalcola tutto sull'anno. Aggiungi qui gli anni nuovi.
+SCAGLIONI = {
+    2022: [(15000, .23), (28000, .25), (50000, .35), (None, .43)],
+    2023: [(15000, .23), (28000, .25), (50000, .35), (None, .43)],
+    2024: [(28000, .23), (50000, .35), (None, .43)],
+    2025: [(28000, .23), (50000, .35), (None, .43)],
+    2026: [(28000, .23), (50000, .33), (None, .43)],
+}
+
+
+def irpef_periodo(imponibile, anno, periodi=14):
+    """IRPEF di un cedolino con gli scaglioni annui divisi per 'periodi'."""
+    sc = SCAGLIONI.get(anno) or SCAGLIONI[max(SCAGLIONI)]
+    t, lo = 0.0, 0.0
+    for hi, aliq in sc:
+        hi = float('inf') if hi is None else hi / periodi
+        if imponibile > lo:
+            t += (min(imponibile, hi) - lo) * aliq
+        lo = hi
+    return round(t, 2)
 
 NUM = re.compile(r'^\(?-?[\d.]+,\d{2,5}\)?(GG|hm|%)?$')
 CODICE = re.compile(r'^[A-Z0-9]{6}')
@@ -121,6 +145,9 @@ def leggi_cedolino(percorso):
     with pdfplumber.open(percorso) as pdf:
         for pagina in pdf.pages:
             testo = pagina.extract_text() or ''
+            if 'CERTIFICAZIONE LAVORO DIPENDENTE' in testo:
+                c['cu'] = True   # è una CU: la legge spese/cu.py
+                return c
             if 'VOCI VARIABILI' not in testo:
                 continue   # foglio presenze
             m = re.search(r'DISTACCO : (\w+) (\d{4})', testo)
@@ -236,6 +263,9 @@ def leggi_tutti(base):
                 percorso = os.path.join(radice, f)
                 try:
                     c = leggi_cedolino(percorso)
+                    if c.get('cu'):
+                        n_file -= 1
+                        continue
                     if 'anno' not in c or not c['voci']:
                         avvisi.append(f'{f}: non sembra un cedolino, ignorato')
                         continue
@@ -504,6 +534,80 @@ def _tabella_mesi(a):
     return f'<div class="scroll"><table class="m">{testa}{"".join(corpo)}</table></div>'
 
 
+def _controllo_mensilita(a):
+    """Verifica di 13ª e 14ª: importo, INPS, IRPEF ricalcolata, TFR."""
+    righe = a['righe']
+    agg = [r for r in righe if r['tipo'] != 'mese']
+    if not agg:
+        return ''
+    testa = ('<tr><th>Cedolino</th><th class="n">Lordo</th><th class="n">Mensile in vigore</th><th class="n">INPS</th>'
+             '<th class="n">IRPEF trattenuta</th><th class="n">IRPEF ricalcolata</th><th class="n">TFR al fondo</th>'
+             '<th class="n">Netto</th><th>Esito</th></tr>')
+    corpo, esiti = [], {}
+    for r in agg:
+        attesa = irpef_periodo(r['imp_irpef_aut'], r['anno']) + irpef_periodo(r['imp_irpef'], r['anno'])
+        mensile = r['paga_base'] + r['ad_pers']
+        ok_lordo = abs(r['c_mensilita_agg'] - mensile) < 1
+        ok_irpef = abs(r['t_irpef'] - attesa) < 1 if r['anno'] in SCAGLIONI else None
+        # TFR = retribuzione / 13,5 meno lo 0,50% dell'imponibile INPS (se c'è ancora contribuzione)
+        tfr_atteso = r['lordo'] / 13.5 - (0.005 * r['imp_inps'] if r['t_inps'] > 1 else 0)
+        ok_tfr = abs(r['f_tfr_fondo'] - tfr_atteso) < 1
+        problemi = [t for t, ok in (('importo', ok_lordo), ('IRPEF', ok_irpef), ('TFR', ok_tfr), ('totali', r['quadra']))
+                    if ok is False]
+        esiti[id(r)] = (ok_lordo, ok_irpef, ok_tfr, problemi)
+        esito = ('<span class="pos">✓ corretto</span>' if not problemi else
+                 f'<span class="neg">da verificare: {", ".join(problemi)}</span>')
+        corpo.append(f'<tr><td class="l">{r["lbl"]}</td><td class="n">{e(r["lordo"], 2)}</td><td class="n">{e(mensile, 2)}</td>'
+                     f'<td class="n">{e(r["t_inps"], 2)}</td><td class="n">{e(r["t_irpef"], 2)}</td><td class="n">{e(attesa, 2)}</td>'
+                     f'<td class="n">{e(r["f_tfr_fondo"], 2)}</td><td class="n">{e(r["netto"], 2)}</td><td class="l">{esito}</td></tr>')
+
+    # commento sull'ultima 13ª o 14ª
+    u = agg[-1]
+    ok_lordo, ok_irpef, ok_tfr, problemi = esiti[id(u)]
+    nome = '13ª' if u['tipo'] == '13ma' else '14ª'
+    prec = next((r for r in reversed(agg[:-1]) if r['tipo'] == u['tipo']), None)
+    p = [f"<b>{nome} di {u['lbl'].split(' ')[0]} {u['anno']}: "
+         + ('tutto torna.' if not problemi else f"qualcosa non torna ({', '.join(problemi)}).") + "</b>"]
+    p.append(f"Lordo {e(u['lordo'], 2)} € = una mensilità piena di {e(u['paga_base'] + u['ad_pers'], 2)} € "
+             f"(paga base {e(u['paga_base'], 2)} + ad personam {e(u['ad_pers'], 2)})"
+             + (", già con l'ultimo aumento" if a['periodi'] and a['periodi'][-1]['da']['anno'] == u['anno'] else '') + ".")
+    if u['t_inps'] < 1:
+        p.append("Niente INPS: il massimale contributivo dell'anno era già stato superato.")
+    else:
+        p.append(f"INPS {e(u['t_inps'], 2)} €.")
+    t_aut = irpef_periodo(u['imp_irpef_aut'], u['anno'])
+    t_ord = irpef_periodo(u['imp_irpef'], u['anno'])
+    testo_irpef = (f"IRPEF {e(u['t_irpef'], 2)} €: {e(t_aut, 2)} € sulla {nome}, calcolati con gli scaglioni annui divisi per 14 "
+                   "come per ogni cedolino")
+    if u['imp_irpef'] > 0:
+        testo_irpef += (f", più {e(t_ord, 2)} € sui {e(u['imp_irpef'], 2)} € di contributo SACE al fondo pensione oltre il tetto "
+                        "deducibile, che diventano reddito")
+    p.append(testo_irpef + (' — ricalcolata al centesimo.' if ok_irpef else '.'))
+    if u['imp_irpef'] > 0 and u['mese'] == 12:
+        sotto = round(u['imp_irpef'] * (.43 - SCAGLIONI.get(u['anno'], SCAGLIONI[max(SCAGLIONI)])[0][1]))
+        dic_prec = next((r for r in righe if r['anno'] == u['anno'] - 1 and r['mese'] == 12 and r['tipo'] == 'mese'), None)
+        extra = ''
+        if dic_prec:
+            cong = dic_prec['t_irpef'] - irpef_periodo(dic_prec['imp_irpef'], dic_prec['anno']) \
+                   - irpef_periodo(dic_prec['imp_irpef_aut'], dic_prec['anno'])
+            extra = f" (a dicembre {u['anno'] - 1} il conguaglio è stato di {'+' if cong >= 0 else '−'}{e(abs(cong))} €)"
+        p.append(f"Su quei {e(u['imp_irpef'])} € gli scaglioni ripartono da zero, quindi sono tassati al 23% invece che al 43%: "
+                 f"circa {e(sotto)} € in meno che il conguaglio del cedolino di dicembre riprenderà{extra}. "
+                 "Non è un errore, è il meccanismo normale.")
+    if ok_tfr:
+        p.append(f"TFR {e(u['f_tfr_fondo'], 2)} € (lordo / 13,5"
+                 + (" meno lo 0,50% INPS" if u['t_inps'] > 1 else "") + "), versato tutto a Previp.")
+    if prec:
+        d = u['netto'] - prec['netto']
+        p.append(f"Netto {e(u['netto'], 2)} €, {'+' if d >= 0 else '−'}{e(abs(d), 2)} € rispetto alla {nome} {prec['anno']} "
+                 f"(lordo {'+' if u['lordo'] >= prec['lordo'] else '−'}{e(abs(u['lordo'] - prec['lordo']), 2)} €).")
+    return (f'<h2>Controllo di 13ª e 14ª</h2><div class="card"><p>{" ".join(p)}</p>'
+            f'<div class="scroll"><table>{testa}{"".join(corpo)}</table></div>'
+            '<p class="note">IRPEF ricalcolata = scaglioni dell\'anno divisi per 14 applicati alla mensilità, più la stessa regola '
+            'sull\'eventuale imponibile ordinario del cedolino. TFR = lordo / 13,5, meno lo 0,50% dell\'imponibile INPS quando si pagano ancora i contributi. Gli scaglioni stanno in SCAGLIONI '
+            '(spese/cedolini.py).</p></div>')
+
+
 def _nota_mancante(m):
     s = m['stima']
     if not s:
@@ -604,7 +708,8 @@ def _perche(a):
             mass.append(f"{y} da {ME[zero[0]['mese']-1]}")
     if mass:
         punti.append(f"<b>Cosa invece ti aiuta.</b> I contributi INPS si fermano al massimale annuo ({', '.join(mass)}): "
-                     "in quei mesi non paghi INPS e il netto sale. A dicembre la 13ª ha la tassazione separata, e in più c'è il conguaglio.")
+                     "in quei mesi non paghi INPS e il netto sale. Per lo stesso motivo la 13ª di dicembre non ha INPS: "
+                     "è tassata da sola (non separatamente: rientra nel reddito dell'anno), poi il conguaglio di dicembre sistema l'IRPEF.")
     return ''.join(f'<li>{p}</li>' for p in punti)
 
 
@@ -629,7 +734,7 @@ CSS = '''
 '''
 
 
-def pagina(a, generato_il, previdenza_html=''):
+def pagina(a, generato_il, previdenza_html='', cu_html=''):
     """Il frammento HTML della pagina (stile incluso), uguale per app e file."""
     Y, righe, anni = a['anni'], a['righe'], list(a['anni'])
     primo, ultimo = righe[0], righe[-1]
@@ -671,10 +776,12 @@ Per aggiungerne altri mettili in una sottocartella di <i>03. Cedolini SACE</i> e
 <div class="card"><h3>Netto di un mese ordinario, anno su anno</h3>
 <p class="note">Esclusi MBO, 13ª/14ª, rimborsi, 730 e dicembre (conguaglio).</p>{_grafico_stagionale(righe, anni)}</div>
 <div class="card">{_tabella_mesi(a)}<p class="note">Netto ord. = netto meno trasferte, rimborsi e 730. Polizza tassata = quota della polizza sanitaria che entra nell'imponibile. Prev. dedotta = quota della previdenza ancora deducibile.</p></div>
+{_controllo_mensilita(a)}
+{cu_html}
 {previdenza_html}
 <h2>Cosa manca</h2>
 <div class="card"><ul>{mancanti or '<li>Nessun cedolino mancante nel periodo coperto.</li>'}
-<li>Per il quadro fiscale completo servono le CU e i 730; per la storia lunga, i cedolini prima del {primo['anno']}.</li></ul>
+<li>{'Per il quadro fiscale completo mancano i 730 (rimborsi e oneri detratti)' if cu_html else 'Per il quadro fiscale completo servono le CU e i 730'}; per la storia lunga, i cedolini prima del {primo['anno']}.</li></ul>
 {f'<h3>Avvisi di lettura</h3><ul>{avvisi}</ul>' if avvisi else ''}
 <p class="note">{a['n_file']} PDF letti. Inflazione: ISTAT, media annua NIC.</p></div>
 </div>'''

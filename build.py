@@ -26,6 +26,7 @@ from spese import risparmio as mod_risparmio
 from spese import cedolini as mod_cedolini
 from spese import config as mod_config
 from spese import previdenza as mod_previdenza
+from spese import cu as mod_cu
 
 RADICE = os.path.dirname(os.path.abspath(__file__))
 # tutte le sottocartelle vengono lette: gli Excel come estratti carta,
@@ -134,7 +135,16 @@ def aggiungi_stipendio(dati: dict, base: str) -> None:
                 print("  previdenza          : nessun export Previp trovato")
         except Exception as ex:   # il fondo non deve fermare la pagina stipendio
             print(f"  previdenza          : ERRORE, sezione saltata ({ex})")
-        pagina = mod_cedolini.pagina(analisi, dati["generato_il"], prev_html)
+        cu_html = ""
+        try:
+            cu, cu_avvisi = mod_cu.leggi_tutte(base)
+            analisi["avvisi"] += cu_avvisi
+            if cu:
+                cu_html = mod_cu.sezione(cu, analisi["righe"])
+                print(f"  CU                  : {len(cu)} anni ({min(cu)}–{max(cu)})")
+        except Exception as ex:   # le CU non devono fermare la pagina stipendio
+            print(f"  CU                  : ERRORE, sezione saltata ({ex})")
+        pagina = mod_cedolini.pagina(analisi, dati["generato_il"], prev_html, cu_html)
         dati["stipendio_html"] = pagina
         locale = mod_cedolini.scrivi_pagina_locale(pagina, base)
         print(f"  cedolini            : {len(analisi['righe'])} letti, "
